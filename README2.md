@@ -119,25 +119,7 @@ This was a short check that the code runs: two training passes on a few hundred 
 
 **Built with** PyTorch, NumPy, SciPy, React, TypeScript and Vite.
 
-## References
 
-### Data and football research
-
-- **SkillCorner and PySport.** [SkillCorner Open Data](https://github.com/SkillCorner/opendata/tree/4340d274572876239c154c90bc507a9b3250a656/data/matches) · [Dataset documentation](https://github.com/SkillCorner/opendata/blob/4340d274572876239c154c90bc507a9b3250a656/README.md) · [MIT license](public/skillcorner-license.txt). The project uses revision `4340d27`.
-- **Wang et al. (2024).** [TacticAI: an AI assistant for football tactics](https://www.nature.com/articles/s41467-024-45965-x). *Nature Communications*. Inspiration for the four pitch symmetries.
-- **Renner, Koster, Bauer & Schienle (2026).** [Automated Detection of Match Phases in Football from Spatio-Temporal Tracking Data Using Graph Neural Networks](https://arxiv.org/abs/2610.11571). *arXiv preprint*. Inspiration for the SEAConv-style model.
-
-### Graph and sequence models
-
-- **Zaheer et al. (2017).** [Deep Sets](https://arxiv.org/abs/1703.06114). *NeurIPS*.
-- **Kipf & Welling (2017).** [Semi-Supervised Classification with Graph Convolutional Networks](https://arxiv.org/abs/1609.02907). *ICLR*.
-- **Gilmer et al. (2017).** [Neural Message Passing for Quantum Chemistry](https://proceedings.mlr.press/v70/gilmer17a.html). *ICML*.
-- **Veličković et al. (2018).** [Graph Attention Networks](https://arxiv.org/abs/1710.10903). *ICLR*.
-- **Brody, Alon & Yahav (2022).** [How Attentive are Graph Attention Networks?](https://arxiv.org/abs/2105.14491) *ICLR*. Introduces GATv2.
-- **Satorras, Hoogeboom & Welling (2021).** [E(n) Equivariant Graph Neural Networks](https://proceedings.mlr.press/v139/satorras21a.html). *ICML*.
-- **Bronstein et al. (2021).** [Geometric Deep Learning: Grids, Groups, Graphs, Geodesics, and Gauges](https://arxiv.org/abs/2104.13478).
-- **Cho et al. (2014).** [Learning Phrase Representations using RNN Encoder–Decoder for Statistical Machine Translation](https://aclanthology.org/D14-1179/). *EMNLP*. Introduces the gated recurrent unit.
-- **Hochreiter & Schmidhuber (1997).** [Long Short-Term Memory](https://doi.org/10.1162/neco.1997.9.8.1735). *Neural Computation*.
 
 ## Credits
 
