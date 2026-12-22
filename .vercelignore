@@ -1,0 +1,13 @@
+.qa/
+.skillcorner/
+.git/
+node_modules/
+dist/
+*.log
+.pytest_cache/
+experiments/
+gnn_tactics/
+results/
+tests/
+requirements.txt
+README.md
