@@ -50,14 +50,11 @@ svg { flex-shrink: 0; }
   background: var(--lime); color: var(--ink); border-radius: 999px; padding: 12px 22px; font-weight: 600;
 }
 .compare:hover, .state button:hover { background: #dbef87; transform: translateY(-2px); }
-.intro { padding: clamp(36px,5vw,72px) 0 clamp(32px,3.9vw,56px); gap: 32px; align-items: flex-end; }
-h1 { font-size: clamp(52px, 8.2vw, 116px); line-height: .95; letter-spacing: -.035em; }
-.intro p { font-size: clamp(1.1rem,1.42vw,1.25rem); line-height: 1.45; max-width: 400px; }
-.intro div > p { margin-top: 20px; max-width: 610px; }
+.intro { padding: 24px 0; gap: 32px; align-items: flex-end; }
+h1 { font-size: clamp(1.9rem, 3vw, 2.5rem); line-height: 1.12; letter-spacing: -.035em; }
+.intro p { margin-top: 7px; font-size: 1.03rem; line-height: 1.45; color: #e0e9d9; }
 .turf:has(.playground) { padding-bottom: 32px; }
-.playground .intro { display: block; padding: 24px 0; }
-.playground h1 { font-size: clamp(1.9rem, 3vw, 2.5rem); line-height: 1.12; }
-.playground .intro p { margin-top: 7px; max-width: none; font-size: 1.03rem; color: #e0e9d9; }
+.playground .intro { display: block; }
 .workspace {
   display: grid; grid-template-columns: minmax(0, 1fr) clamp(324px, 25vw, 354px);
   border-radius: 28px; overflow: hidden; background: var(--pitch);
@@ -121,6 +118,7 @@ aside .section-head { align-items: start; flex-direction: column-reverse; }
 footer { color: var(--soft); padding-top: 20px; gap: 14px; font-size: .95rem; }
 footer > span { gap: 10px; }
 .signature { padding-block: 32px; color: var(--cream); }
+.signature .credit { color: var(--soft); font-size: .88rem; white-space: nowrap; }
 .dot { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 .state { color: var(--soft); }
 .state button, .state p { margin-top: 14px; }
@@ -195,7 +193,6 @@ dialog[open], .recommendation { animation: pop .15s ease-out; }
   .actions { gap: 16px; }
   aside { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; padding: 30px; }
   .state { grid-column: 1 / -1; }
-  .intro p { max-width: 340px; }
 }
 @media (max-width: 850px) {
   .navbar { grid-template-columns: 1fr auto; gap: 10px; padding: 12px 0 0; }
@@ -207,9 +204,7 @@ dialog[open], .recommendation { animation: pop .15s ease-out; }
   .wrap { width: calc(100% - 32px); }
   .brand { font-size: 1.2rem; gap: 9px; }
   .brand img { width: 36px; height: 36px; }
-  .intro { display: block; padding: 40px 0 28px; }
-  h1 { font-size: clamp(56px,12vw,78px); }
-  .intro p, .intro div > p { max-width: 470px; margin-top: 20px; font-size: 1.07rem; }
+  .intro { display: block; }
   .workspace { border-radius: 20px; }
   .actions { gap: 4px; }
   .actions span { display: none; }
@@ -236,8 +231,8 @@ dialog[open], .recommendation { animation: pop .15s ease-out; }
 @media (max-width: 540px) {
   .views button { font-size: .9rem; }
   .help { font-size: .91rem; gap: 6px; }
-  .playground .intro { padding: 22px 0 18px; }
-  .playground .intro p { font-size: .97rem; margin-top: 5px; }
+  .intro { padding: 22px 0 18px; }
+  .intro p { font-size: .97rem; margin-top: 5px; }
   .turf:has(.playground) { padding-bottom: 24px; }
   .board-top { flex-wrap: wrap; padding-block: 12px 2px; row-gap: 4px; }
   .formation { flex: 1; justify-content: space-between; }
