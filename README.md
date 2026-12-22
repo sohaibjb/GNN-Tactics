@@ -24,7 +24,7 @@ The aim is to answer two football questions.
 
 | Workspace | What you can do | What the result means |
 | --- | --- | --- |
-| [Playground](https://gnn-tactics.vercel.app/#playground) | Choose formations, drag players or the ball, inspect graph connections and share a scene. | Two models estimate Team A's tactic and rank five responses to Team B's shape using simulated payoffs. |
+| [Playground](https://gnn-tactics.vercel.app/#playground) | Choose formations, drag players or the ball, inspect graph connections and share a scene. | Models estimate Team A's tactic and rank five responses to Team B's shape using simulated payoffs. |
 | [Match replay](https://gnn-tactics.vercel.app/#replay) | Pause a clip, inspect trajectories and switch between six models at the same moment. | **Ground truth** is SkillCorner's recorded phase. **Correct** means the model's highest-ranked phase matches it at that sample. |
 | [What if](https://gnn-tactics.vercel.app/#what-if) | Preview how moving a fullback could change the graph. | **Under development.** Editing a copy of a recorded play and comparing predictions are planned features. |
 
@@ -57,16 +57,28 @@ All six [phase classifiers](gnn_tactics/phase_models.py) use the same match spli
 | [SEAConv][sea] + [LSTM][lstm] | `sea` | 2 seconds | Combines Fourier position features, edge-aware attention and a recurrent sequence model. |
 | D₂ GATv2 | `d2` | Latest frame | Averages graph representations of the original pitch, two axis reflections and a 180° rotation before classification. |
 
-The role-aware encoder is a project-specific extension. The SEAConv-style encoder and D₂ model adapt ideas from [Renner et al.][sea] and [TacticAI][tacticai] to attacking-phase classification.
+The SEAConv-style encoder and D₂ model adapt ideas from [Renner et al.][sea] and [TacticAI][tacticai] to attacking-phase classification.
 
 ### Playground and synthetic experiments
 
-The [scene generator](gnn_tactics/data.py) combines four formations with five tactics — possession, counter-attack, high press, wing play and long ball. The Playground uses two separately trained models.
+The [scene generator](gnn_tactics/data.py) combines four formations with five tactics — possession, counter-attack, high press, wing play and long ball.
 
-- **EGNN** classifies Team A's tactic from both teams, the ball and both goals, for a total of 25 nodes.
-- **EGNN-Q** scores each candidate tactic against Team B, the ball and both goals, for a total of 14 nodes. Each node receives the candidate tactic before message passing. Training uses the simulated outcome of the action played. Evaluation checks whether the highest-scoring action also has the best underlying simulated payoff.
+The [synthetic experiments](experiments/run_all.py) compared **four model families across nine configurations**. Five configurations identify the tactic being played and four recommend a response to the opponent's shape.
 
-The [research encoders](gnn_tactics/models.py) also include [Deep Sets][deepsets], an edge-free baseline, [GCN][gcn], [GATv2][gatv2] and [EGNN][egnn]. The [experiment runner](experiments/run_all.py) compares graph construction methods and tests how rotations, reflections and translations affect predictions.
+| [Model family](gnn_tactics/models.py) | Tactic recognition | Counter-strategy |
+| --- | --- | --- |
+| [Deep Sets][deepsets] · baseline without graph edges | DeepSets | DeepSets-Q |
+| [GCN][gcn] · graph convolution | GCN | GCN-Q |
+| [GATv2][gatv2] · graph attention | GATv2 and GATv2 with geometric augmentation | GATv2-Q |
+| [EGNN][egnn] · equivariant graph neural network | EGNN | EGNN-Q |
+
+The [interactive Playground](experiments/export_web.py) uses **EGNN** to identify Team A's tactic and **EGNN-Q** to rank five responses to Team B's shape.
+
+#### Why use synthetic data?
+
+A match recording shows what happened after a team chose a long ball. It cannot show what would have happened if the same team had played down the wing at that moment. The simulator scores all five options against the same defensive shape, so we can check whether the model picks the highest-scoring response. We can also repeat a scene after rotating or reflecting the pitch to test whether predictions stay consistent.
+
+These scores measure how well the models learn the simulator's rules. Whether a recommendation improves real match outcomes remains an open question. The separate SkillCorner experiments use real tracking data to evaluate attacking-phase recognition.
 
 ## Results and verification
 
