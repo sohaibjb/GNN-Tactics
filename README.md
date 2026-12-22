@@ -15,6 +15,10 @@
   &nbsp;·&nbsp; <a href="results/skillcorner/skillcorner-results.pdf">17-page results report</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/sohaibjb/GNN-Tactics/actions/workflows/tests.yml"><img src="https://github.com/sohaibjb/GNN-Tactics/actions/workflows/tests.yml/badge.svg" alt="Test status"></a>
+</p>
+
 [![Playground: drag players on a pitch and see the predicted tactic and suggested counter](docs/playground.png)](https://gnn-tactics.vercel.app/)
 
 GNN Tactics turns the players, the ball and both goals into a graph, then predicts what the attacking team is doing. The project compares six models on real tracking data from 20 professional matches and includes a web app to explore their predictions.
@@ -96,31 +100,35 @@ These are the two models running in the live app, each tested on 2,000 new scene
 
 With five options per task, random guessing would score about 20%. These scores show how well the models learned the simulator, not whether a tactic would work in a real match.
 
-<details>
-<summary><strong>All Playground model types and their quick-check scores</strong></summary>
-
-This was a short check that the code runs: two training passes on a few hundred scenes, tested on 100. The models were barely trained, so these scores do not show which one is best.
-
-| Model | How it works | Recognize tactic | Choose response |
-| --- | --- | ---: | ---: |
-| Deep Sets | Looks at players without connections | 20% | 18% |
-| GCN | Averages information from neighbors | 29% | 34% |
-| GATv2 | Learns which neighbors matter most | 27% | 34% |
-| GATv2 + augmentation | GATv2 trained on rotated and reflected pitches | 20% | – |
-| EGNN | Uses distances, so rotating the pitch changes nothing | 20% | 34% |
-
-</details>
-
 ### Full results report
 
 **Want to check the results in detail? [Open the 17-page PDF report](results/skillcorner/skillcorner-results.pdf).** It covers the six Match replay models, with F1 for every phase, confusion matrices, confidence charts and learned features. You can also [browse the figures](results/skillcorner/README.md).
 
+## Run it locally
 
+You need Node.js 22.12 or later for the web app, and Python for the models.
+
+```sh
+git clone https://github.com/sohaibjb/GNN-Tactics.git
+cd GNN-Tactics
+
+# Web app
+npm install
+npm run dev
+
+# Python tests
+pip install -r requirements.txt
+python -m pytest
+```
+
+To download the match data (about 1.8 GB) and retrain all six Match replay models, run `python experiments/run_skillcorner.py run`.
 
 **Built with** PyTorch, NumPy, SciPy, React, TypeScript and Vite.
-
-
 
 ## Credits
 
 Tracking data comes from [SkillCorner Open Data](https://github.com/SkillCorner/opendata) ([MIT license](public/skillcorner-license.txt)). The symmetry approach is inspired by [TacticAI](https://www.nature.com/articles/s41467-024-45965-x), and the SEAConv-style model by [Renner et al.](https://arxiv.org/abs/2610.11571)
+
+## License
+
+The code is available under the [MIT License](LICENSE). The match data and fonts keep their own licenses: [SkillCorner](public/skillcorner-license.txt) and [Funnel](public/funnel-license.txt).

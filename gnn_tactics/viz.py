@@ -87,7 +87,7 @@ def robustness_plot(results, path):
     ax.set_xticks(x, models)
     ax.set_ylim(0, 1.08)
     ax.set_ylabel("Test accuracy")
-    ax.set_title("Only the E(2)-equivariant GNN keeps its accuracy when the coordinate frame changes")
+    ax.set_title("Only EGNN and augmented GATv2 keep their accuracy when the pitch is rotated")
     ax.legend(ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.1), frameon=False)
     ax.spines[["top", "right"]].set_visible(False)
     fig.savefig(path)
