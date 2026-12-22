@@ -140,7 +140,11 @@ function App() {
       </footer>
     </main>}
     </div>
-    <footer className="wrap signature"><a href="#playground"><img src="/gnn-mark.svg" width="30" height="30" alt=""/>GNN Tactics</a><span>Graph neural networks for football</span></footer>
+    <footer className="wrap signature">
+      <a href="#playground"><img src="/gnn-mark.svg" width="30" height="30" alt=""/>GNN Tactics</a>
+      <span>Graph neural networks for football</span>
+      <span className="credit">Made 2025 - SOHAIB JEBARI</span>
+    </footer>
     {modal && <Modal onClose={() => setModal(null)}
       title={modal === 'share' ? 'Share scene' : modal === 'help' ? 'How it works' : modal === 'scores' ? 'Counter-strategy scores' : 'Tactics board'}>
       {modal === 'share' && <ShareScene url={location.origin + location.pathname + encodeScene(scene)}/>}
