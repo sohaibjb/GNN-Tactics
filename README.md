@@ -1,323 +1,229 @@
-# GNN Tactics — Graph Neural Networks & Geometric Deep Learning for Team Strategy
+<p align="center">
+  <img src="public/gnn-tactics.png" alt="GNN Tactics logo" width="108" height="108">
+</p>
 
-Players are graph nodes. Message passing over their spatial relationships recognises the
-strategy a team is playing, and a strategy-conditioned equivariant GNN recommends the
-**counter-strategy** that best exploits the opponent's actual shape.
+<h1 align="center">GNN Tactics</h1>
 
-Everything (GCN, GATv2, EGNN, scatter ops, segment softmax, batching) is implemented from
-scratch in plain PyTorch, without PyTorch Geometric, to show the mechanics rather than call a library.
+<p align="center">
+  <strong><a href="https://gnn-tactics.vercel.app/">Live demo</a></strong>
+  &nbsp;·&nbsp; <a href="https://gnn-tactics.vercel.app/#playground">Playground</a>
+  &nbsp;·&nbsp; <a href="https://gnn-tactics.vercel.app/#replay">Match replay</a>
+  &nbsp;·&nbsp; <a href="https://gnn-tactics.vercel.app/#what-if">What if</a>
+</p>
 
-## SkillCorner match replay
+## What is GNN Tactics?
 
-**Playground** uses the two existing synthetic EGNN models. **Match replay** is a
-separate workflow for training and comparing classifiers on recorded football
-matches. The app includes exported clips and predictions. Training runs locally.
+GNN Tactics is an interactive football analysis project. It represents players, the ball and both goals as a graph, then uses graph neural networks (GNNs) to study how player positions and movement reveal a team's tactics.
 
-From the repository folder containing `package.json`, use Python with the
-dependencies in `requirements.txt` and Node.js 24. Run these commands once in a
-fresh environment.
+The aim is to answer two football questions.
 
-```powershell
-python -m pip install -r requirements.txt
-npm ci
+- **What is the team doing?** Compare a model's reading of an attack with the phase recorded by SkillCorner.
+- **How could the team respond?** Move a defender on a simulated pitch and see which tactics gain or lose value against the new shape.
+
+## What you can explore
+
+| Workspace | What you can do | What the result means |
+| --- | --- | --- |
+| [Playground](https://gnn-tactics.vercel.app/#playground) | Choose formations, drag players or the ball, inspect graph connections and share a scene. | Two models estimate Team A's tactic and rank five responses to Team B's shape using simulated payoffs. |
+| [Match replay](https://gnn-tactics.vercel.app/#replay) | Pause a clip, inspect trajectories and switch between six models at the same moment. | **Ground truth** is SkillCorner's recorded phase. **Correct** means the model's highest-ranked phase matches it at that sample. |
+| [What if](https://gnn-tactics.vercel.app/#what-if) | Preview how moving a fullback could change the graph. | **Under development.** Editing a copy of a recorded play and comparing predictions are planned features. |
+
+**See where a model gets it wrong.** In Match replay, select **Western United vs Auckland FC · 00:34:42** and choose **GATv2**. At the opening frame, SkillCorner labels the play **Build up**. GATv2 predicts **Chaotic** with 70.8% confidence. Switch models without moving the timeline to compare how they read the same positions.
+
+## Data and methods
+
+### SkillCorner Open Data
+
+The [data loader](gnn_tactics/skillcorner.py) uses [SkillCorner's match files at a pinned revision][skillcorner]. The experiment covers **20 Australian A-League matches from 2024/25**. Each match supplies lineup and pitch metadata, player and ball tracking, and annotated phases of play.
+
+| Training | Validation | Test | Clips in the demo |
+| ---: | ---: | ---: | ---: |
+| 14 matches | 3 matches | 3 matches | 9 clips, three per test match |
+
+The split keeps each match in one partition. The loader samples 10 Hz tracking at **5 Hz**, scales positions to a 105 × 68 m pitch and orients the team in possession toward the right. It estimates velocity from previous positions and retains SkillCorner's estimates for off-camera players. Missing positions, half-time and lineup changes interrupt a window.
+
+Each two-second window contains ten samples. Its target is the final sample's `team_in_possession_phase_type`, one of **Build up, Chaotic, Create, Direct, Finish, Quick break, Set play** or **Transition**. The task assumes possession and attacking direction are known. An earlier sample in the window can belong to another phase.
+
+### Models in Match replay
+
+All six [phase classifiers](gnn_tactics/phase_models.py) use the same match split and target. Four use the latest frame, including velocity features. Two process the full sequence.
+
+| Model | CLI ID | Input | How it reads the play |
+| --- | --- | --- | --- |
+| [GATv2][gatv2] | `gatv2` | Latest frame | Learns how much attention to give each neighbor using relative position and distance. |
+| Role-aware GNN | `role` | Latest frame | Extends GATv2 with player roles, ordered pairs of roles and whether the two nodes share a team. |
+| [EGNN][egnn] | `egnn` | Latest frame | Uses geometric relationships such as distances and the alignment of velocities with relative positions. |
+| EGNN + [GRU][gru] | `temporal` | 2 seconds | Encodes each frame with an EGNN and tracks how the team representations change over time. |
+| [SEAConv][sea] + [LSTM][lstm] | `sea` | 2 seconds | Combines Fourier position features, edge-aware attention and a recurrent sequence model. |
+| D₂ GATv2 | `d2` | Latest frame | Averages graph representations of the original pitch, two axis reflections and a 180° rotation before classification. |
+
+The role-aware encoder is a project-specific extension. The SEAConv-style encoder and D₂ model adapt ideas from [Renner et al.][sea] and [TacticAI][tacticai] to attacking-phase classification.
+
+### Playground and synthetic experiments
+
+The [scene generator](gnn_tactics/data.py) combines four formations with five tactics — possession, counter-attack, high press, wing play and long ball. The Playground uses two separately trained models.
+
+- **EGNN** classifies Team A's tactic from both teams, the ball and both goals, for a total of 25 nodes.
+- **EGNN-Q** scores each candidate tactic against Team B, the ball and both goals, for a total of 14 nodes. Each node receives the candidate tactic before message passing. Training uses the simulated outcome of the action played. Evaluation checks whether the highest-scoring action also has the best underlying simulated payoff.
+
+The [research encoders](gnn_tactics/models.py) also include [Deep Sets][deepsets], an edge-free baseline, [GCN][gcn], [GATv2][gatv2] and [EGNN][egnn]. The [experiment runner](experiments/run_all.py) compares graph construction methods and tests how rotations, reflections and translations affect predictions.
+
+## System architecture and logic
+
+**Training** runs locally in Python. NumPy prepares tracking arrays, SciPy builds the spatial graph and PyTorch implements the graph layers and training loops.
+
+**The web app** uses React, TypeScript and Vite. Vercel serves the static build. In Playground, a Web Worker uses Delaunator to rebuild the graph and runs both models after every edit. Match replay reads predictions that Python computed before deployment.
+
+```mermaid
+flowchart TB
+  subgraph offline["Local training · Python and PyTorch"]
+    A["Simulated football scenes"] --> B["Build tactic and payoff graphs"]
+    B --> C["Train EGNN and EGNN-Q"]
+    D["SkillCorner match tracking"] --> E["Split matches and build windows"]
+    E --> F["Train and test six classifiers"]
+  end
+  subgraph files["Static files · Vercel"]
+    C --> G["Model weights in public/models"]
+    F --> H["Replay data in public/skillcorner.json"]
+  end
+  subgraph browser["Browser · React and TypeScript"]
+    G --> I["Playground · Edit the pitch"]
+    I --> J["Run both models in a Web Worker"]
+    J --> K["Tactic probabilities and counter scores"]
+    H --> L["Match replay · Select clip and model"]
+    L --> M["Read probabilities at the playhead"]
+    M --> N["Compare prediction with ground truth"]
+  end
+  classDef output fill:#dceab2,stroke:#638348,color:#12241a
+  class K,N output
 ```
 
-To download the data, prepare it, train **GATv2 and the role-aware GNN**, evaluate
-them and open the app, run the following.
+1. **Build the graph.** [Delaunay triangulation](src/graph.ts) links nearby players and the ball in both directions. The goals connect to every player and the ball, giving the model reference points for depth and distance to goal. A link between players indicates proximity, regardless of whether they exchanged a pass.
+2. **Exchange information.** The [PyTorch layers](gnn_tactics/layers.py) aggregate messages from neighbors. The model pools the mean and maximum features separately for each team and for context nodes. A prediction head maps those summaries to class scores or a candidate tactic's payoff.
+3. **Update the display.** The [Playground worker](src/analysis.worker.ts) returns the five tactic probabilities and five counter scores to the interface. [Match replay](src/MatchReplay.tsx) interpolates movement between samples and updates probabilities at 5 Hz. Each exported clip stays within one recorded phase.
+4. **Add historical context.** The [replay exporter](gnn_tactics/phase_export.py) finds up to 80 similar observations from training matches using the ball and defensive shape. It groups them by phase and shows observed shot rates for groups with at least three examples. Those rates cannot establish what would have happened after a different decision.
 
-```powershell
-python experiments/run_skillcorner.py run --models gatv2 role
-npm run dev
-```
+## Results and verification
 
-Open the local URL and select **Match replay**. Choose a clip and a model, play
-or scrub the timeline, toggle trajectories and compare the model's prediction
-with **Ground truth**, the phase SkillCorner recorded for the entire clip. The
-**Correct** or **Incorrect** badge compares the highest-ranked phase at the current
-sample with that label. The comparison table below the pitch uses all eligible
-test windows, including those outside the replay clips. Playback interpolates
-player and ball positions between samples. The probabilities stay on the last
-recorded sample until the playhead reaches the next one.
+### Match replay · real tracking data
 
-**What if** is a preview under development. The illustration shows a proposed
-fullback run. Editing recorded positions and comparing predictions are planned
-features. Use `/#what-if` to open the preview or `/#replay` to open Match replay.
+**D₂ GATv2 correctly classified 3,358 of 4,567 test windows (73.53%)** and had the highest macro F1 (64.40%) on this split. The [exported results](public/skillcorner.json) include per-class metrics, confusion matrices, match IDs and the predictions used in the demo.
 
-To compare **all six** architectures, run the same pipeline without a model filter.
-This reuses prepared matches and completed checkpoints for the same dataset.
+| Model | Accuracy | Macro precision | Macro recall | Macro F1 |
+| --- | ---: | ---: | ---: | ---: |
+| **D₂ GATv2** | **73.53%** | **64.32%** | **65.55%** | **64.40%** |
+| SEAConv + LSTM | 72.52% | 61.78% | 61.75% | 61.32% |
+| EGNN + GRU | 72.19% | 62.52% | 62.47% | 61.76% |
+| Role-aware GNN | 71.64% | 61.70% | 62.04% | 61.33% |
+| GATv2 | 70.94% | 60.16% | 59.00% | 58.76% |
+| EGNN | 68.69% | 59.35% | 58.37% | 58.04% |
 
-```powershell
-python experiments/run_skillcorner.py run
-```
+The [training pipeline](gnn_tactics/phase_training.py) selects checkpoints by validation macro F1. Test accuracy counts every non-overlapping window equally. Macro scores give each phase equal weight. For example, D₂ GATv2 achieved **81.11% F1** on Build up (728 windows) and **34.15% F1** on Quick break (71 windows).
 
-| CLI model ID | Architecture | Input |
-|---|---|---|
-| `gatv2` | GATv2 with relative position and distance on edges | Latest frame |
-| `role` | GATv2 with learned player-role and directed role-pair embeddings, separated by team relationship | Latest frame |
-| `egnn` | Equivariant GNN with velocity features | Latest frame |
-| `temporal` | EGNN with a GRU over team and context embeddings | 2 seconds |
-| `sea` | Fourier positions and SEAConv-style edge attention followed by an LSTM | 2 seconds |
-| `d2` | GATv2 averaged over four pitch reflections | Latest frame |
+The nine demo clips show selected examples of Build up, Create and Finish. The table covers all eight phases across the three held-out matches. The percentage next to a replay prediction measures confidence at one instant. The accuracy column measures how often the top prediction was correct across the test set.
 
-The last two are local adaptations inspired by [SEAConv](https://arxiv.org/abs/2610.11571)
-and [TacticAI](https://www.nature.com/articles/s41467-024-45965-x). All six predict
-the attacking **phase of play**. The original five synthetic strategy labels and
-simulated counter payoffs are separate from the SkillCorner task.
+### Playground · synthetic data
 
-### Data and training options
+| Export | Evaluation target | Held-out scenes | Accuracy |
+| --- | --- | ---: | ---: |
+| [EGNN](public/models/recognition.json) | Identify Team A's generated tactic | 2,000 | **89.15%** |
+| [EGNN-Q](public/models/counter.json) | Choose the highest-payoff simulated response | 2,000 | **83.75%** |
 
-The downloader uses [SkillCorner Open Data at a pinned revision](https://github.com/SkillCorner/opendata/tree/4340d274572876239c154c90bc507a9b3250a656/data/matches)
-and handles Git LFS automatically. That revision has **20 match folders**. Allow
-several GB of disk space for raw tracking, prepared windows and checkpoints.
-Credit goes to [SkillCorner](https://skillcorner.com/) under the
-[included license](public/skillcorner-license.txt).
+These scores measure performance against the simulator. They cannot establish the effectiveness of a tactical change in a real match.
 
-You can also run each stage separately. Preparation requires no model training.
+The [synthetic research results](results/RESULTS.md) come from a separate **two-epoch smoke test** with 100 test scenes per task, as recorded in [the run configuration](results/results.json). The two tables above use the model exports shipped with the app.
 
-```powershell
-python experiments/run_skillcorner.py prepare
-python experiments/run_skillcorner.py train --models gatv2 role
-python experiments/run_skillcorner.py export --models gatv2 role
-```
+### Verification
 
-- For a small trial, append `--matches 1874553 1886347 1899585 1925299 1927964 --epochs 2 --batch 8 --work .skillcorner/trial` to a `run` command. Use the same match list and work folder for subsequent stages. A trial replaces the replay export unless you pass a different `--output`.
-- If you have the data locally, use `prepare --offline --data "D:\opendata\data\matches"`. Each numbered subfolder must contain `{id}_match.json`, `{id}_phases_of_play.csv` and the expanded `{id}_tracking_extrapolated.jsonl`.
-- CUDA is selected when available. Try `--batch 4` if GPU memory is tight, or `--device cpu`. Defaults are 20 epochs, batch size 16, hidden width 32 and five epochs of early stopping patience. See `python experiments/run_skillcorner.py --help`.
-- Use `--rebuild` to reparse changed local files. Use `--retrain` to replace selected checkpoints, including when changing the seed, width or epoch budget. An interrupted model can have a best-so-far checkpoint. Use `train --models MODEL_ID --retrain` to restart that model, then export all desired models together.
-- Files under `.skillcorner/` stay out of Git and Vercel. `checkpoints/<dataset-id>/` contains PyTorch weights and the split manifest. `metrics.json` contains per-class scores, confusion matrices (true labels by row) and aggregate scores.
-- Export replaces `public/skillcorner.json` with the requested models' scores and a few recorded clips. This file is public when deployed. It contains team names, shirt numbers, coordinates and precomputed predictions. Raw tracking files and PyTorch weights stay local. Refresh the app after export. To publish the new replay data in the linked Vercel project, run `npm run build` and `vercel deploy --prod`.
+| Check | What it verifies |
+| --- | --- |
+| [Graph symmetries](tests/test_symmetries.py) | Player reordering, rigid transformations, coordinate updates and attribution vectors. |
+| [SkillCorner pipeline](tests/test_skillcorner.py) | Match isolation, data import, model input shapes, metrics, replay export and checkpoint compatibility. |
+| [Browser inference](tests/web.test.ts) | Browser logits and counter scores match [PyTorch fixtures](tests/web_reference.json) within `0.0001`. Also checks formations and shared scenes. |
+| [Playback](tests/playback.test.ts) | Interpolation preserves recorded coordinates and keeps trajectories aligned with the current markers. |
 
-### What the results measure
+**Verification results** · All 22 Python tests and 7 web tests passed. The production build succeeded.
 
-1. The loader aligns 10 Hz tracking with phase intervals, samples every second
-   frame, and builds non-overlapping 10-frame windows. It orders players by ID
-   within the attacking and defending teams, scales the pitch to 105 by 68 m,
-   and makes the team in possession attack to the right. Velocities use backward
-   differences. Missing positions, changes of lineup and half-time interrupt a window.
-   Off-camera estimates supplied by SkillCorner are retained. Unassigned substitutes
-   get a separate unknown role. Delaunay edges connect players and ball, with
-   both goals as extra anchors.
-2. The label is `team_in_possession_phase_type` at each window's last frame.
-   The input assumes possession and attacking direction are known. The prior
-   frames can span a phase change. Scores describe this conditional task at the
-   sampled instants. Very short phases can be missed.
-3. Sorting by match ID gives 14 training, 3 validation and 3 test matches by
-   default. The vocabulary and inverse-square-root class weights come from
-   training data. A class absent from training raises an error. Validation macro
-   F1 chooses checkpoints. Accuracy is per window. Macro precision, recall and
-   F1 give equal weight to classes present in the evaluated split.
-4. Replays show continuous held-out excerpts with a stable lineup and attacking
-   phase. Predictions use a sliding window at 5 Hz. Aggregate scores use the
-   original non-overlapping windows. The static app lets you switch models
-   without sending tracking data to a prediction server.
-5. Historical recommendations compare the clip's first visible frame with
-   the first sampled frame of each training phase using ball position, defender
-   positions, spread, velocity and distance to the ball. Up to 80 similar
-   observations are grouped by phase. The app ranks groups with at least three
-   examples by their observed possession-to-shot rate. A possession may span
-   several phases. These associations cannot tell us what an unplayed alternative
-   would have achieved. No hidden simulated counter labels enter this workflow.
+## Run locally
 
-## Interactive playground
-
-[Open the tactics playground](https://gnn-tactics.vercel.app/). Drag a player or the ball,
-choose a formation for each team, or generate a new match scene. The recognition panel
-classifies Team A. The counter panel ranks Team A's options against Team B. **Share scene**
-creates a link containing the positions, velocities and formations in the URL fragment.
-
-The React and TypeScript app runs both trained EGNNs in a browser worker. The Vite build
-includes the weights in `public/models/`. It needs no Python service, API keys or database.
-Use Node.js 24 and npm from this repository's root.
+The repository includes the files needed for the demo. With Node.js 24 and npm installed, run the following from the repository root.
 
 ```sh
 npm ci
 npm run dev
+```
+
+Open the URL printed by Vite. To run the tests and build the production app, install the Python dependencies in a virtual environment and run these checks.
+
+```sh
+python -m pip install -r requirements.txt
+python -m pytest -q
 npm test
 npm run build
-npm run preview
 ```
 
-Vercel builds the app with `npm run build` and serves `dist/`. To redeploy from a linked
-checkout, run `vercel deploy --prod`. The Python experiments and their outputs stay local.
+<details>
+<summary><strong>Reproduce the SkillCorner experiments</strong></summary>
 
-### Web model training and verification
+The [SkillCorner command](experiments/run_skillcorner.py) downloads the pinned files, prepares the data, trains all six models and exports predictions. Allow several GB of disk space.
 
-The web models use three layers with 32 hidden channels and one edge per direction
-for each Delaunay side. These are separate training runs from the experiments below.
-On 2,000 held-out synthetic scenes per task, the exported classifier reached 89.15%
-accuracy and the counter model selected the highest-payoff response in 83.75% of scenes.
-The results do not establish performance on real matches.
-
-To retrain both models, install the Python requirements and run
-`python experiments/export_web.py`. This replaces the two JSON files in
-`public/models/` and the PyTorch reference outputs in `tests/web_reference.json`.
-The script uses CUDA when available and otherwise runs on the CPU. Run `npm test`
-afterwards to compare the browser implementation with PyTorch and check scene links,
-graph sizes and invariance.
-
-![Strategy gallery](results/figures/01_strategy_gallery.png)
-
-## Why geometric deep learning fits this problem
-
-Team sport has three symmetries, and each one dictates an architectural choice.
-
-**1. Players are an unordered set → permutation-invariant message passing.**
-There is no canonical "player 7". Any model that flattens 22 coordinates into a vector
-must learn the same tactic 22! times over. GNNs aggregate messages with permutation-invariant
-operators (sum, mean, max, softmax-weighted sum), so relabelling players provably
-does not change the output (`tests/test_symmetries.py::test_permutation_invariance`).
-
-**2. Tactics don't depend on the coordinate frame → E(2) equivariance.**
-Tracking providers use different origins and axes; teams swap ends at half-time; a press on
-the left flank is the same idea as one on the right. Rotations, reflections and translations
-of the pitch form the group E(2). The EGNN here (Satorras et al., 2021) only feeds
-*invariant scalars* into its MLPs, like squared distances and velocity inner products
-`⟨v_i, x_j − x_i⟩` ("is player i running at player j?"), and updates coordinates only along
-relative vectors `x_i − x_j`. Invariance is therefore guaranteed by construction rather than
-learned from augmented data.
-
-**3. But "forward" still matters → anchor the frame inside the graph.**
-A fully invariant model can't tell a high line from a deep block, because "high" is a
-direction. The fix is to put both **goals into the graph as nodes**. Line height, width and
-depth become distances and angles *relative to the goals*, which are invariant. The model
-is frame-agnostic yet pitch-aware. This is the same idea as including reference atoms in
-molecular graphs.
-
-**Topology choice respects the symmetry too.** Edges come from a Delaunay triangulation
-(a natural model of passing lanes and spatial adjacency). Delaunay is equivariant under
-similarity transforms, so the edge set itself never changes when the pitch is rotated (tested).
-
-## Tasks
-
-| Task | Input graph | Output | Level |
-|---|---|---|---|
-| Strategy recognition | both teams + ball + goals (25 nodes) | which of 5 strategies team A plays | graph classification |
-| Counter-strategy | opponent + ball + goals (14 nodes) | Q(s, opponent) for each of our 5 strategies | strategy-conditioned graph regression |
-
-Strategies: **possession, counter-attack, high press, wing play, long ball**. Each is generated on
-top of a randomly chosen formation (4-4-2, 4-3-3, 3-5-2, 4-2-3-1), so formation is a nuisance
-variable. The model must learn the collective shape of a plan, not slot positions.
-
-**Counter-strategy ground truth** depends on the opponent's continuous geometry: defensive line
-height (space in behind), width (exposed flanks), gap between lines, overall spread, and
-pressing intensity measured from velocities toward the ball. Each of our strategies exploits a
-different weakness. Two opponents with the *same* strategy label can therefore need *different*
-counters, which is the hypothesis Experiment 3 tests.
-
-The Q-network is trained **offline** from logged `(opponent shape, strategy we played, noisy outcome)`
-tuples (a contextual bandit with a uniform logging policy). Model selection uses only observed
-outcomes; hidden payoffs are used for evaluation only.
-
-## Architecture
-
-```
-node invariants h (team, role)  ─┐
-strategy embedding e_s (Q-net) ──┼─► Linear ─► [EGNN layer] × 3 ─► team-wise mean+max readout ─► MLP
-coordinates x, velocities v ─────┘        │                         (team A | team B | context)
-                                          └─ messages m_ij = φ_e(h_i, h_j, ‖x_i−x_j‖², ⟨v_i,x_j−x_i⟩, ⟨v_j,x_i−x_j⟩, ⟨v_i,v_j⟩, ‖v_i‖, ‖v_j‖)
-                                             gated by σ(φ_inf(m_ij)),  x_i ← x_i + mean_j (x_i−x_j)/(‖·‖+1)·φ_x(m_ij)
+```sh
+python experiments/run_skillcorner.py run
 ```
 
-- **Strategy-conditioned message passing**: in the Q-network the strategy embedding is
-  injected into every node *before* message passing, so the network looks for different
-  weaknesses depending on the plan it's evaluating, instead of just concatenating at the end.
-- **Team-aware readout**: separate mean+max pooling over team A, team B and context nodes keeps
-  "who is where" information that a single global pool would blur.
-- **Baselines**: DeepSets (permutation-invariant, no edges: tests whether *relations* matter),
-  GCN (isotropic aggregation), GATv2 (dynamic attention with relative-displacement edge features,
-  the typical applied choice), and GATv2 trained with random E(2) augmentation (the "learn the
-  symmetry from data" alternative).
+To run individual stages for GATv2 and the role-aware GNN, use the same match list and working directory at each stage. The example keeps its two-model export separate from the demo.
 
-## Results
-
-Results from the full run (single CPU core). Run `python experiments/run_all.py` to regenerate every number and figure, including the counter-strategy table.
-
-![Robustness](results/figures/02_recognition_robustness.png)
-
-### 1. Strategy recognition (5 classes, 2,000 test scenes)
-
-| Model | Params | Canonical | Half-time flip | Mirror | Random E(2) |
-|---|---:|---:|---:|---:|---:|
-| DeepSets | 34,181 | 0.882 | 0.146 | 0.884 | 0.264 |
-| GCN | 38,725 | 0.882 | 0.201 | 0.882 | 0.258 |
-| GATv2 | 51,973 | 0.885 | 0.125 | 0.891 | 0.245 |
-| GATv2 + E(2) augmentation | 51,973 | 0.894 | 0.887 | 0.888 | 0.893 |
-| **EGNN (ours)** | 65,147 | **0.885** | **0.885** | **0.885** | **0.885** |
-
-Models that read raw coordinates collapse toward chance when the frame changes. The EGNN's
-accuracy is identical under every transform, by construction. Augmented GATv2 reaches similar
-accuracy but only approximately, and only after learning the symmetry from data. The EGNN's
-advantage here is guaranteed invariance without augmentation, not higher accuracy. "Mirror"
-barely hurts any model because the generator is left-right symmetric, so mirrored scenes are
-close to in-distribution.
-
-### 2. Graph construction ablation (EGNN, 3,000 training scenes, 20 epochs)
-
-| Topology | Edges / graph | Test acc. |
-|---|---:|---:|
-| Delaunay | 246 | 0.838 |
-| kNN (k=6) | 269 | 0.848 |
-
-### 3. Counter-strategy recommendation (partial; finish by running the script)
-
-| Method | Best-response acc. | Mean regret | Acc. under random E(2) |
-|---|---:|---:|---:|
-| DeepSets-Q | 0.825 | 0.052 | 0.387 |
-| GCN-Q | 0.809 | 0.063 | 0.354 |
-
-In a smaller pilot, a label oracle that knows the opponent's true strategy reached only about 0.53
-best-response accuracy, so reading the opponent's geometry clearly beats reading their label.
-
-
-## Repository layout
-
-```
-gnn_tactics/
-  data.py      synthetic scene generator, formations, strategies, geometric payoff model
-  graph.py     scene → graph (Delaunay / kNN / complete), batching, E(2) group actions
-  layers.py    scatter ops, segment softmax, GCNConv, GATv2Conv, EGNNLayer (from scratch)
-  models.py    encoders, team-wise readout, StrategyClassifier, CounterQNet
-  train.py     training loops, metrics (accuracy, best-response accuracy, regret)
-  explain.py   coordinate-gradient attributions (equivariant explanations)
-  viz.py       pitch drawing and result figures
-experiments/run_all.py   reproduces every number and figure in this README
-tests/test_symmetries.py permutation / E(2) invariance & equivariance tests
-results/                 RESULTS.md, results.json, figures/
+```sh
+python experiments/run_skillcorner.py prepare
+python experiments/run_skillcorner.py train --models gatv2 role
+python experiments/run_skillcorner.py export --models gatv2 role --output .skillcorner/two-models.json
 ```
 
-## Reproduce
+- **Existing data.** Use `prepare --offline --data PATH_TO_MATCHES` with one numbered folder per match, containing `{id}_match.json`, `{id}_phases_of_play.csv` and an expanded `{id}_tracking_extrapolated.jsonl`.
+- **Training.** Defaults are 20 epochs, batch size 16, hidden width 32, seed 42 and five epochs of early stopping patience. Training uses AdamW and cross-entropy weighted by inverse square root of class frequency. CUDA is selected when available. Use `--device cpu` or reduce `--batch` if needed.
+- **Small trial.** Append `--matches 1874553 1886347 1899585 1925299 1927964 --epochs 2 --batch 8 --work .skillcorner/trial --output .skillcorner/trial/replay.json` to the `run` command.
+- **Caching.** Raw tracking, prepared windows, checkpoints and detailed metrics stay under `.skillcorner/`. Use `--rebuild` to reparse data and `--retrain` to replace saved checkpoints. Use a new `--work` directory to preserve previous runs.
+- **Public export.** By default, `run` and `export` replace `public/skillcorner.json` with the selected models' results. Use `--output` to write elsewhere. Run `python experiments/run_skillcorner.py --help` for all options.
 
-```bash
-pip install -r requirements.txt
-pytest -q                               # 11 symmetry tests, ~3 s
-python experiments/run_all.py --quick   # smoke test, ~1 min
-python experiments/run_all.py           # full run, ~45 min on a single CPU core
-```
+</details>
 
-## Limitations and next steps
+<details>
+<summary><strong>Reproduce the Playground models and research comparisons</strong></summary>
 
-- **Synthetic data.** Strategies and payoffs are hand-designed, so the absolute numbers say
-  more about the generator than about football. The pipeline is built to swap in real
-  tracking data: open sources such as Metrica Sports sample games or StatsBomb 360 freeze
-  frames map directly onto `Scene` (positions, velocities from frame differences, ball).
-- **Snapshots, not sequences.** Tactics unfold over time. A natural extension is a temporal GNN
-  (an EGNN encoder per frame followed by a GRU or transformer over time) or a
-  spatio-temporal graph with edges across frames.
-- **Counter-strategy is a one-step bandit.** A fuller treatment would model the opponent's
-  adaptation (a two-player game with best-response dynamics), or use off-policy evaluation
-  for non-uniform logging policies as in real match data.
-- **Heterogeneous relations.** Teammate and opponent edges currently share weights,
-  distinguished only through node features. Relation-specific message functions (R-GCN /
-  heterogeneous GNN) are a straightforward next step.
-- **Higher-order geometry.** EGNN uses scalarised (type-0) messages. Steerable or Clifford
-  group-equivariant networks would let directional features (like body orientation) pass
-  through layers as vectors.
+`python experiments/export_web.py` trains the two three-layer Playground models with 32 hidden channels. It replaces both JSON files in `public/models/` and regenerates `tests/web_reference.json`. Run `npm test` afterward to verify browser inference against PyTorch.
+
+`python experiments/run_all.py --quick` runs the synthetic smoke test. Omit `--quick` for the full research comparison, including topology, symmetry and counter-strategy experiments. Both commands write to `results/`.
+
+Vercel builds the site with `npm run build` and serves `dist/`. Run `npm run preview` to inspect the build locally. The browser needs no Python server, database or API key.
+
+</details>
 
 ## References
 
-- Kipf & Welling, *Semi-Supervised Classification with Graph Convolutional Networks*, ICLR 2017
-- Veličković et al., *Graph Attention Networks*, ICLR 2018; Brody et al., *How Attentive are Graph Attention Networks?* (GATv2), ICLR 2022
-- Zaheer et al., *Deep Sets*, NeurIPS 2017
-- Satorras, Hoogeboom & Welling, *E(n) Equivariant Graph Neural Networks*, ICML 2021
-- Bronstein, Bruna, Cohen & Veličković, *Geometric Deep Learning: Grids, Groups, Graphs, Geodesics, and Gauges*, 2021
-- Wang et al., *TacticAI: an AI assistant for football tactics*, Nature Communications 2024 (geometric deep learning on corner kicks; inspiration for the symmetry framing)
+### Data and football research
+
+- **SkillCorner and PySport.** [SkillCorner Open Data][skillcorner] · [Dataset documentation](https://github.com/SkillCorner/opendata/blob/4340d274572876239c154c90bc507a9b3250a656/README.md) · [MIT license](public/skillcorner-license.txt). The project uses revision `4340d27`.
+- **Wang et al. (2024).** [TacticAI: an AI assistant for football tactics][tacticai]. *Nature Communications*. Inspiration for the four pitch symmetries.
+- **Renner, Koster, Bauer & Schienle (2026).** [Automated Detection of Match Phases in Football from Spatio-Temporal Tracking Data Using Graph Neural Networks][sea]. *arXiv preprint*. Inspiration for the SEAConv-style model.
+
+### Graph and sequence models
+
+- **Zaheer et al. (2017).** [Deep Sets][deepsets]. *NeurIPS*.
+- **Kipf & Welling (2017).** [Semi-Supervised Classification with Graph Convolutional Networks][gcn]. *ICLR*.
+- **Gilmer et al. (2017).** [Neural Message Passing for Quantum Chemistry](https://proceedings.mlr.press/v70/gilmer17a.html). *ICML*.
+- **Veličković et al. (2018).** [Graph Attention Networks](https://arxiv.org/abs/1710.10903). *ICLR*.
+- **Brody, Alon & Yahav (2022).** [How Attentive are Graph Attention Networks?][gatv2] *ICLR*. Introduces GATv2.
+- **Satorras, Hoogeboom & Welling (2021).** [E(n) Equivariant Graph Neural Networks][egnn]. *ICML*.
+- **Bronstein et al. (2021).** [Geometric Deep Learning: Grids, Groups, Graphs, Geodesics, and Gauges](https://arxiv.org/abs/2104.13478).
+- **Cho et al. (2014).** [Learning Phrase Representations using RNN Encoder–Decoder for Statistical Machine Translation][gru]. *EMNLP*. Introduces the gated recurrent unit.
+- **Hochreiter & Schmidhuber (1997).** [Long Short-Term Memory][lstm]. *Neural Computation*.
+
+[skillcorner]: https://github.com/SkillCorner/opendata/tree/4340d274572876239c154c90bc507a9b3250a656/data/matches
+[tacticai]: https://www.nature.com/articles/s41467-024-45965-x
+[sea]: https://arxiv.org/abs/2610.11571
+[deepsets]: https://arxiv.org/abs/1703.06114
+[gcn]: https://arxiv.org/abs/1609.02907
+[gatv2]: https://arxiv.org/abs/2105.14491
+[egnn]: https://proceedings.mlr.press/v139/satorras21a.html
+[gru]: https://aclanthology.org/D14-1179/
+[lstm]: https://doi.org/10.1162/neco.1997.9.8.1735
