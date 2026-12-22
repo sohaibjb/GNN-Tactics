@@ -7,6 +7,154 @@ strategy a team is playing, and a strategy-conditioned equivariant GNN recommend
 Everything (GCN, GATv2, EGNN, scatter ops, segment softmax, batching) is implemented from
 scratch in plain PyTorch, without PyTorch Geometric, to show the mechanics rather than call a library.
 
+## SkillCorner match replay
+
+**Playground** uses the two existing synthetic EGNN models. **Match replay** is a
+separate workflow for training and comparing classifiers on recorded football
+matches. The app includes exported clips and predictions. Training runs locally.
+
+From the repository folder containing `package.json`, use Python with the
+dependencies in `requirements.txt` and Node.js 24. Run these commands once in a
+fresh environment.
+
+```powershell
+python -m pip install -r requirements.txt
+npm ci
+```
+
+To download the data, prepare it, train **GATv2 and the role-aware GNN**, evaluate
+them and open the app, run the following.
+
+```powershell
+python experiments/run_skillcorner.py run --models gatv2 role
+npm run dev
+```
+
+Open the local URL and select **Match replay**. Choose a clip and a model, play
+or scrub the timeline, toggle trajectories and compare the model's prediction
+with **Ground truth**, the phase SkillCorner recorded for the entire clip. The
+**Correct** or **Incorrect** badge compares the highest-ranked phase at the current
+sample with that label. The comparison table below the pitch uses all eligible
+test windows, including those outside the replay clips. Playback interpolates
+player and ball positions between samples. The probabilities stay on the last
+recorded sample until the playhead reaches the next one.
+
+**What if** is a preview under development. The illustration shows a proposed
+fullback run. Editing recorded positions and comparing predictions are planned
+features. Use `/#what-if` to open the preview or `/#replay` to open Match replay.
+
+To compare **all six** architectures, run the same pipeline without a model filter.
+This reuses prepared matches and completed checkpoints for the same dataset.
+
+```powershell
+python experiments/run_skillcorner.py run
+```
+
+| CLI model ID | Architecture | Input |
+|---|---|---|
+| `gatv2` | GATv2 with relative position and distance on edges | Latest frame |
+| `role` | GATv2 with learned player-role and directed role-pair embeddings, separated by team relationship | Latest frame |
+| `egnn` | Equivariant GNN with velocity features | Latest frame |
+| `temporal` | EGNN with a GRU over team and context embeddings | 2 seconds |
+| `sea` | Fourier positions and SEAConv-style edge attention followed by an LSTM | 2 seconds |
+| `d2` | GATv2 averaged over four pitch reflections | Latest frame |
+
+The last two are local adaptations inspired by [SEAConv](https://arxiv.org/abs/2610.11571)
+and [TacticAI](https://www.nature.com/articles/s41467-024-45965-x). All six predict
+the attacking **phase of play**. The original five synthetic strategy labels and
+simulated counter payoffs are separate from the SkillCorner task.
+
+### Data and training options
+
+The downloader uses [SkillCorner Open Data at a pinned revision](https://github.com/SkillCorner/opendata/tree/4340d274572876239c154c90bc507a9b3250a656/data/matches)
+and handles Git LFS automatically. That revision has **20 match folders**. Allow
+several GB of disk space for raw tracking, prepared windows and checkpoints.
+Credit goes to [SkillCorner](https://skillcorner.com/) under the
+[included license](public/skillcorner-license.txt).
+
+You can also run each stage separately. Preparation requires no model training.
+
+```powershell
+python experiments/run_skillcorner.py prepare
+python experiments/run_skillcorner.py train --models gatv2 role
+python experiments/run_skillcorner.py export --models gatv2 role
+```
+
+- For a small trial, append `--matches 1874553 1886347 1899585 1925299 1927964 --epochs 2 --batch 8 --work .skillcorner/trial` to a `run` command. Use the same match list and work folder for subsequent stages. A trial replaces the replay export unless you pass a different `--output`.
+- If you have the data locally, use `prepare --offline --data "D:\opendata\data\matches"`. Each numbered subfolder must contain `{id}_match.json`, `{id}_phases_of_play.csv` and the expanded `{id}_tracking_extrapolated.jsonl`.
+- CUDA is selected when available. Try `--batch 4` if GPU memory is tight, or `--device cpu`. Defaults are 20 epochs, batch size 16, hidden width 32 and five epochs of early stopping patience. See `python experiments/run_skillcorner.py --help`.
+- Use `--rebuild` to reparse changed local files. Use `--retrain` to replace selected checkpoints, including when changing the seed, width or epoch budget. An interrupted model can have a best-so-far checkpoint. Use `train --models MODEL_ID --retrain` to restart that model, then export all desired models together.
+- Files under `.skillcorner/` stay out of Git and Vercel. `checkpoints/<dataset-id>/` contains PyTorch weights and the split manifest. `metrics.json` contains per-class scores, confusion matrices (true labels by row) and aggregate scores.
+- Export replaces `public/skillcorner.json` with the requested models' scores and a few recorded clips. This file is public when deployed. It contains team names, shirt numbers, coordinates and precomputed predictions. Raw tracking files and PyTorch weights stay local. Refresh the app after export. To publish the new replay data in the linked Vercel project, run `npm run build` and `vercel deploy --prod`.
+
+### What the results measure
+
+1. The loader aligns 10 Hz tracking with phase intervals, samples every second
+   frame, and builds non-overlapping 10-frame windows. It orders players by ID
+   within the attacking and defending teams, scales the pitch to 105 by 68 m,
+   and makes the team in possession attack to the right. Velocities use backward
+   differences. Missing positions, changes of lineup and half-time interrupt a window.
+   Off-camera estimates supplied by SkillCorner are retained. Unassigned substitutes
+   get a separate unknown role. Delaunay edges connect players and ball, with
+   both goals as extra anchors.
+2. The label is `team_in_possession_phase_type` at each window's last frame.
+   The input assumes possession and attacking direction are known. The prior
+   frames can span a phase change. Scores describe this conditional task at the
+   sampled instants. Very short phases can be missed.
+3. Sorting by match ID gives 14 training, 3 validation and 3 test matches by
+   default. The vocabulary and inverse-square-root class weights come from
+   training data. A class absent from training raises an error. Validation macro
+   F1 chooses checkpoints. Accuracy is per window. Macro precision, recall and
+   F1 give equal weight to classes present in the evaluated split.
+4. Replays show continuous held-out excerpts with a stable lineup and attacking
+   phase. Predictions use a sliding window at 5 Hz. Aggregate scores use the
+   original non-overlapping windows. The static app lets you switch models
+   without sending tracking data to a prediction server.
+5. Historical recommendations compare the clip's first visible frame with
+   the first sampled frame of each training phase using ball position, defender
+   positions, spread, velocity and distance to the ball. Up to 80 similar
+   observations are grouped by phase. The app ranks groups with at least three
+   examples by their observed possession-to-shot rate. A possession may span
+   several phases. These associations cannot tell us what an unplayed alternative
+   would have achieved. No hidden simulated counter labels enter this workflow.
+
+## Interactive playground
+
+[Open the tactics playground](https://gnn-tactics.vercel.app/). Drag a player or the ball,
+choose a formation for each team, or generate a new match scene. The recognition panel
+classifies Team A. The counter panel ranks Team A's options against Team B. **Share scene**
+creates a link containing the positions, velocities and formations in the URL fragment.
+
+The React and TypeScript app runs both trained EGNNs in a browser worker. The Vite build
+includes the weights in `public/models/`. It needs no Python service, API keys or database.
+Use Node.js 24 and npm from this repository's root.
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+npm run preview
+```
+
+Vercel builds the app with `npm run build` and serves `dist/`. To redeploy from a linked
+checkout, run `vercel deploy --prod`. The Python experiments and their outputs stay local.
+
+### Web model training and verification
+
+The web models use three layers with 32 hidden channels and one edge per direction
+for each Delaunay side. These are separate training runs from the experiments below.
+On 2,000 held-out synthetic scenes per task, the exported classifier reached 89.15%
+accuracy and the counter model selected the highest-payoff response in 83.75% of scenes.
+The results do not establish performance on real matches.
+
+To retrain both models, install the Python requirements and run
+`python experiments/export_web.py`. This replaces the two JSON files in
+`public/models/` and the PyTorch reference outputs in `tests/web_reference.json`.
+The script uses CUDA when available and otherwise runs on the CPU. Run `npm test`
+afterwards to compare the browser implementation with PyTorch and check scene links,
+graph sizes and invariance.
+
 ![Strategy gallery](results/figures/01_strategy_gallery.png)
 
 ## Why geometric deep learning fits this problem
