@@ -61,6 +61,8 @@ The SEAConv-style encoder and D₂ model adapt ideas from [Renner et al.][sea] a
 
 ### Playground and synthetic experiments
 
+**Playground runs [two models](experiments/export_web.py)** on each edited scene. **EGNN** identifies Team A's tactic and **EGNN-Q** ranks five responses to Team B's shape. The [six models in Match replay](#models-in-match-replay) classify the attacking phase in recorded SkillCorner matches.
+
 The [scene generator](gnn_tactics/data.py) combines four formations with five tactics — possession, counter-attack, high press, wing play and long ball.
 
 The [synthetic experiments](experiments/run_all.py) compared **four model families across nine configurations**. Five configurations identify the tactic being played and four recommend a response to the opponent's shape.
@@ -71,8 +73,6 @@ The [synthetic experiments](experiments/run_all.py) compared **four model famili
 | [GCN][gcn] · graph convolution | GCN | GCN-Q |
 | [GATv2][gatv2] · graph attention | GATv2 and GATv2 with geometric augmentation | GATv2-Q |
 | [EGNN][egnn] · equivariant graph neural network | EGNN | EGNN-Q |
-
-The [interactive Playground](experiments/export_web.py) uses **EGNN** to identify Team A's tactic and **EGNN-Q** to rank five responses to Team B's shape.
 
 #### Why use synthetic data?
 
