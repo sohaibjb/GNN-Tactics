@@ -122,6 +122,25 @@ The [training pipeline](gnn_tactics/phase_training.py) selects checkpoints by va
 
 The nine demo clips show selected examples of Build up, Create and Finish. The table covers all eight phases across the three held-out matches. The percentage next to a replay prediction measures confidence at one instant. The accuracy column measures how often the top prediction was correct across the test set.
 
+#### SkillCorner figures
+
+[View the 17-page report](results/skillcorner/skillcorner-results.pdf) · [Browse all figures](results/skillcorner/README.md) · [Confidence histograms](results/skillcorner/confidence.png) · [Pitch graphs](results/skillcorner/pitch_graphs.png)
+
+![F1 scores for six models across eight phases, with the number of test windows for each phase](results/skillcorner/phase_f1.png)
+
+<details>
+<summary><strong>D₂ GATv2 confusion matrix and PCA</strong></summary>
+
+Of the 71 recorded quick breaks, D₂ GATv2 correctly identified 21 and classified 34 as finishes. Each row below represents a recorded phase. Each column represents a prediction.
+
+![D₂ GATv2 confusion matrix with counts and percentages within each recorded phase](results/skillcorner/confusion_d2.png)
+
+Each point in the principal component analysis (PCA) plot represents one test window. The first two components capture **46.8%** of the variance in the 192 features entering the classifier.
+
+![D₂ GATv2 test window representations projected onto the first two principal components and colored by recorded phase](results/skillcorner/pca_d2.png)
+
+</details>
+
 ### Playground · synthetic data
 
 | Export | Evaluation target | Held-out scenes | Accuracy |
